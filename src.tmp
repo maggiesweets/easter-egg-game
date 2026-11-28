@@ -1,0 +1,16 @@
+const mascot = new Image();
+mascot.src = 'mascot';
+
+function drawBasket(x, y) {
+  const width = 220;
+  const height = 220;
+
+  ctx.save();
+  ctx.translate(x, y);
+
+  if (mascot.complete) {
+    ctx.drawImage(mascot, -width / 2, -height / 2, width, height);
+  }
+
+  ctx.restore();
+}
