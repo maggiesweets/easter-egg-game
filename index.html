@@ -100,22 +100,33 @@
     justify-content: center;
     background: rgba(0,0,0,0.25);
     backdrop-filter: blur(4px);
+    padding: 16px;
   }
   .overlay-card {
     background: linear-gradient(135deg, #fff9f0 0%, #fff 100%);
     border-radius: 32px;
-    padding: 40px 50px;
+    padding: 32px 40px;
     text-align: center;
     box-shadow: 0 20px 60px rgba(0,0,0,0.2);
     border: 3px solid #ffd6e0;
     max-width: 380px;
-    width: 90%;
+    width: 100%;
+    max-height: 94vh;
+    overflow-y: auto;
   }
-  .overlay-card h1 { font-family: 'Fredoka One', cursive; font-size: 48px; color: #e04a9b; margin-bottom: 6px; text-shadow: 3px 3px 0 #ffd6e0; }
-  .overlay-card .subtitle { font-size: 15px; color: #888; margin-bottom: 24px; }
-  .egg-row { font-size: 36px; margin-bottom: 24px; letter-spacing: 4px; }
-  .rules { background: #fff5fa; border-radius: 16px; padding: 14px 20px; margin-bottom: 28px; text-align: left; border: 1.5px solid #ffd6e0; }
+  .overlay-card h1 { font-family: 'Fredoka One', cursive; font-size: 42px; color: #e04a9b; margin-bottom: 6px; text-shadow: 3px 3px 0 #ffd6e0; }
+  .overlay-card .subtitle { font-size: 15px; color: #888; margin-bottom: 20px; }
+  .egg-row { font-size: 36px; margin-bottom: 20px; letter-spacing: 4px; }
+  .rules { background: #fff5fa; border-radius: 16px; padding: 14px 20px; margin-bottom: 20px; text-align: left; border: 1.5px solid #ffd6e0; }
   .rules p { font-size: 13.5px; color: #555; margin: 4px 0; display: flex; gap: 8px; align-items: center; }
+  .leaderboard { background: #fff5fa; border-radius: 16px; padding: 12px 18px; margin: 0 auto 20px; text-align: left; border: 1.5px solid #ffd6e0; }
+  .leaderboard h2 { font-family: 'Fredoka One', cursive; font-size: 20px; color: #e04a9b; text-align: center; margin-bottom: 8px; }
+  .leaderboard ol { list-style: none; counter-reset: scores; }
+  .leaderboard li { counter-increment: scores; display: flex; justify-content: space-between; padding: 3px 4px; color: #555; font-size: 14px; border-bottom: 1px solid #f5dce7; }
+  .leaderboard li:last-child { border-bottom: 0; }
+  .leaderboard li::before { content: counter(scores) '.'; width: 28px; color: #e04a9b; font-weight: 700; }
+  .leaderboard .score { margin-left: auto; font-weight: 700; color: #333; }
+  .leaderboard .empty { color: #888; text-align: center; font-size: 13px; padding: 5px 0; }
   .btn {
     display: inline-block;
     background: linear-gradient(135deg, #ff7eb9 0%, #e04a9b 100%);
@@ -129,10 +140,19 @@
     box-shadow: 0 6px 20px rgba(224,74,155,0.4);
     transition: transform 0.15s, box-shadow 0.15s;
   }
+  .btn:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(224,74,155,0.5); }
   .final-score { font-family: 'Fredoka One', cursive; font-size: 56px; color: #e04a9b; text-shadow: 3px 3px 0 #ffd6e0; margin: 8px 0; }
-  .final-label { font-size: 14px; color: #aaa; margin-bottom: 24px; }
+  .final-label { font-size: 14px; color: #aaa; margin-bottom: 16px; }
   .particle { position: absolute; pointer-events: none; animation: floatUp 1.2s ease-out forwards; font-size: 22px; z-index: 25; }
   @keyframes floatUp { 0% { opacity: 1; transform: translateY(0) scale(1); } 100% { opacity: 0; transform: translateY(-80px) scale(1.5); } }
+
+  @media (max-width: 480px) {
+    .overlay-card { padding: 24px 20px; }
+    .overlay-card h1 { font-size: 34px; }
+    #hud { padding: 0 10px; }
+    .hud-box { min-width: 72px; padding: 7px 10px; }
+    .hud-value { font-size: 23px; }
+  }
 </style>
 </head>
 <body>
@@ -156,6 +176,10 @@
       <p>🪨 Catch a rock → <b>-10 pts</b></p>
       <p>🥚 Miss an egg → <b>-5 pts &amp; lose a life</b></p>
     </div>
+    <section class="leaderboard" aria-labelledby="start-leaderboard-title">
+      <h2 id="start-leaderboard-title">🏆 Top 10 Scores</h2>
+      <ol id="start-leaderboard"></ol>
+    </section>
     <button class="btn" id="start-btn">Play! 🐰</button>
   </div>
 </div>
@@ -164,6 +188,43 @@ const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 const mascot = new Image();
 mascot.src = 'mascot';
+
+const LEADERBOARD_KEY = 'easterCatchTopScores';
+const LEADERBOARD_LIMIT = 10;
+
+function getTopScores() {
+  try {
+    const savedScores = JSON.parse(localStorage.getItem(LEADERBOARD_KEY) || '[]');
+    if (!Array.isArray(savedScores)) return [];
+    return savedScores
+      .filter(value => Number.isFinite(value) && value >= 0)
+      .sort((a, b) => b - a)
+      .slice(0, LEADERBOARD_LIMIT);
+  } catch (error) {
+    return [];
+  }
+}
+
+function saveScore(finalScore) {
+  const topScores = [...getTopScores(), finalScore]
+    .sort((a, b) => b - a)
+    .slice(0, LEADERBOARD_LIMIT);
+  try {
+    localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(topScores));
+  } catch (error) {
+    // The game remains playable if browser storage is unavailable.
+  }
+}
+
+function renderLeaderboard(elementId) {
+  const list = document.getElementById(elementId);
+  const topScores = getTopScores();
+  if (topScores.length === 0) {
+    list.innerHTML = '<li class="empty">No scores yet — play a game!</li>';
+    return;
+  }
+  list.innerHTML = topScores.map(value => `<li><span class="score">${value} pts</span></li>`).join('');
+}
 
 let W, H;
 function resize() { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; }
@@ -313,14 +374,17 @@ function gameLoop() {
 
 function gameOver() {
   gameRunning = false;
+  saveScore(score);
   const overlay = document.getElementById('overlay');
-  overlay.innerHTML = `<div class="overlay-card"><h1>Game Over!</h1><div class="final-score">${score}</div><div class="final-label">Final Score</div><div class="egg-row">🐣🌸🐰</div><button class="btn" id="restart-btn">Play Again!</button></div>`;
+  overlay.innerHTML = `<div class="overlay-card"><h1>Game Over!</h1><div class="final-score">${score}</div><div class="final-label">Final Score</div><div class="egg-row">🐣🌸🐰</div><section class="leaderboard" aria-labelledby="gameover-leaderboard-title"><h2 id="gameover-leaderboard-title">🏆 Top 10 Scores</h2><ol id="gameover-leaderboard"></ol></section><button class="btn" id="restart-btn">Play Again!</button></div>`;
+  renderLeaderboard('gameover-leaderboard');
   overlay.style.display = 'flex';
   document.getElementById('restart-btn').addEventListener('click', startGame);
 }
 
 function startGame() { document.getElementById('overlay').style.display = 'none'; initGame(); requestAnimationFrame(gameLoop); }
 document.getElementById('start-btn').addEventListener('click', startGame);
+renderLeaderboard('start-leaderboard');
 </script>
 </body>
 </html>
